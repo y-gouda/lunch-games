@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>もぐらたたき - 昼休みゲーム</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    height: 100%;
+    font-family: "Hiragino Sans", "Yu Gothic", "Meiryo", sans-serif;
+    background: linear-gradient(135deg, #87ceeb 0%, #98d98e 60%, #6ab04c 100%);
+    overflow: hidden;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .app {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 12px;
+    gap: 12px;
+  }
+  h1 {
+    color: #fff;
+    text-shadow: 2px 2px 0 #6b4423;
+    font-size: clamp(22px, 5vw, 36px);
+    letter-spacing: 0.05em;
+  }
+  .hud {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+    justify-content: center;
+    width: 100%;
+    max-width: 520px;
+  }
+  .panel {
+    flex: 1 1 0;
+    min-width: 90px;
+    background: rgba(255, 255, 255, 0.85);
+    border-radius: 12px;
+    padding: 8px 12px;
+    text-align: center;
+    box-shadow: 0 3px 0 rgba(0,0,0,0.15);
+  }
+  .panel .label { font-size: 12px; color: #6b4423; }
+  .panel .value { font-size: clamp(20px, 5vw, 28px); font-weight: bold; color: #2c3e50; }
+  .panel.timer .value { color: #c0392b; }
+  .panel.combo .value { color: #d68910; }
+
+  .board {
+    flex: 1;
+    width: 100%;
+    max-width: 520px;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    grid-template-rows: repeat(3, 1fr);
+    gap: 10px;
+  }
+  .hole {
+    position: relative;
+    background: radial-gradient(ellipse at center, #4a2c14 0%, #2b1608 70%);
+    border-radius: 50%;
+    overflow: hidden;
+    cursor: pointer;
+    box-shadow: inset 0 8px 20px rgba(0,0,0,0.6);
+  }
+  .mole {
+    position: absolute;
+    left: 10%;
+    width: 80%;
+    bottom: -100%;
+    transition: bottom 0.18s cubic-bezier(0.34, 1.3, 0.64, 1);
+    pointer-events: none;
+    text-align: center;
+    font-size: clamp(40px, 12vw, 80px);
+    line-height: 1;
+    filter: drop-shadow(0 4px 4px rgba(0,0,0,0.4));
+  }
+  .hole.up .mole { bottom: 8%; }
+  .hole.hit .mole { transform: scale(1.2) rotate(-12deg); opacity: 0.6; transition: all 0.15s; }
+  .hole.bomb .mole { filter: drop-shadow(0 4px 4px rgba(255,0,0,0.6)); }
+
+  .pop {
+    position: absolute;
+    pointer-events: none;
+    font-weight: bold;
+    font-size: clamp(18px, 4vw, 28px);
+    color: #fff;
+    text-shadow: 2px 2px 0 #c0392b, -1px -1px 0 #c0392b;
+    animation: pop 0.7s ease-out forwards;
+    z-index: 10;
+  }
+  .pop.bad { text-shadow: 2px 2px 0 #2c3e50, -1px -1px 0 #2c3e50; }
+  @keyframes pop {
+    0% { transform: translate(-50%, 0) scale(0.6); opacity: 1; }
+    100% { transform: translate(-50%, -80px) scale(1.4); opacity: 0; }
+  }
+
+  .overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.5);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 100;
+  }
+  .modal {
+    background: #fff;
+    border-radius: 16px;
+    padding: 24px 28px;
+    text-align: center;
+    max-width: 90%;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.3);
+  }
+  .modal h2 { color: #2c3e50; margin-bottom: 12px; font-size: 26px; }
+  .modal p { color: #555; margin-bottom: 8px; line-height: 1.6; }
+  .modal .big { font-size: 40px; font-weight: bold; color: #c0392b; margin: 12px 0; }
+  .btn {
+    display: inline-block;
+    background: #e74c3c;
+    color: #fff;
+    border: none;
+    border-radius: 999px;
+    padding: 12px 32px;
+    font-size: 18px;
+    font-weight: bold;
+    cursor: pointer;
+    margin-top: 12px;
+    box-shadow: 0 4px 0 #a93226;
+    font-family: inherit;
+  }
+  .btn:active { transform: translateY(2px); box-shadow: 0 2px 0 #a93226; }
+  .btn.secondary { background: #3498db; box-shadow: 0 4px 0 #21618c; }
+  .btn.secondary:active { box-shadow: 0 2px 0 #21618c; }
+  .hidden { display: none !important; }
+
+  .difficulty {
+    display: flex;
+    justify-content: center;
+    gap: 8px;
+    margin: 10px 0;
+  }
+  .diff-btn {
+    border: 2px solid #2c3e50;
+    background: #fff;
+    color: #2c3e50;
+    padding: 6px 16px;
+    border-radius: 999px;
+    cursor: pointer;
+    font-family: inherit;
+    font-weight: bold;
+  }
+  .diff-btn.active { background: #2c3e50; color: #fff; }
+</style>
+</head>
+<body>
+<div class="app">
+  <h1>🔨 もぐらたたき</h1>
+  <div class="hud">
+    <div class="panel"><div class="label">スコア</div><div class="value" id="score">0</div></div>
+    <div class="panel timer"><div class="label">のこり</div><div class="value" id="time">30</div></div>
+    <div class="panel combo"><div class="label">コンボ</div><div class="value" id="combo">0</div></div>
+    <div class="panel"><div class="label">ハイスコア</div><div class="value" id="best">0</div></div>
+  </div>
+  <div class="board" id="board"></div>
+</div>
+
+<div class="overlay" id="startScreen">
+  <div class="modal">
+    <h2>🌞 昼休みにひと遊び</h2>
+    <p>30秒間、もぐらをたくさんたたこう！</p>
+    <p>🐹 = +10点 / 💣 = -20点 + コンボリセット</p>
+    <p>連続でたたくとコンボボーナス！</p>
+    <div class="difficulty">
+      <button class="diff-btn" data-diff="easy">かんたん</button>
+      <button class="diff-btn active" data-diff="normal">ふつう</button>
+      <button class="diff-btn" data-diff="hard">むずかしい</button>
+    </div>
+    <button class="btn" id="startBtn">スタート</button>
+  </div>
+</div>
+
+<div class="overlay hidden" id="endScreen">
+  <div class="modal">
+    <h2 id="endTitle">タイムアップ！</h2>
+    <p>あなたのスコア</p>
+    <div class="big" id="finalScore">0</div>
+    <p id="bestMsg"></p>
+    <button class="btn" id="retryBtn">もう一回</button>
+    <button class="btn secondary" id="backBtn">設定にもどる</button>
+  </div>
+</div>
+
+<script>
+(() => {
+  const board = document.getElementById('board');
+  const scoreEl = document.getElementById('score');
+  const timeEl = document.getElementById('time');
+  const comboEl = document.getElementById('combo');
+  const bestEl = document.getElementById('best');
+  const startScreen = document.getElementById('startScreen');
+  const endScreen = document.getElementById('endScreen');
+  const startBtn = document.getElementById('startBtn');
+  const retryBtn = document.getElementById('retryBtn');
+  const backBtn = document.getElementById('backBtn');
+  const finalScore = document.getElementById('finalScore');
+  const bestMsg = document.getElementById('bestMsg');
+  const diffBtns = document.querySelectorAll('.diff-btn');
+
+  const HOLE_COUNT = 9;
+  const DIFFICULTY = {
+    easy:   { spawnMin: 700, spawnMax: 1200, life: 1200, bombChance: 0.05 },
+    normal: { spawnMin: 450, spawnMax: 900,  life: 900,  bombChance: 0.12 },
+    hard:   { spawnMin: 280, spawnMax: 600,  life: 650,  bombChance: 0.20 },
+  };
+  const GAME_TIME = 30;
+  const BEST_KEY = 'lunch-mole-best';
+
+  let holes = [];
+  let score = 0;
+  let combo = 0;
+  let timeLeft = GAME_TIME;
+  let running = false;
+  let spawnTimer = null;
+  let countdownTimer = null;
+  let difficulty = 'normal';
+  let audioCtx = null;
+
+  function initBoard() {
+    board.innerHTML = '';
+    holes = [];
+    for (let i = 0; i < HOLE_COUNT; i++) {
+      const hole = document.createElement('div');
+      hole.className = 'hole';
+      const mole = document.createElement('div');
+      mole.className = 'mole';
+      mole.textContent = '🐹';
+      hole.appendChild(mole);
+      hole.addEventListener('pointerdown', e => onHit(i, e));
+      board.appendChild(hole);
+      holes.push({ el: hole, mole, state: 'empty', timer: null });
+    }
+  }
+
+  function beep(freq, dur, type='sine', vol=0.15) {
+    if (!audioCtx) {
+      try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); }
+      catch(e) { return; }
+    }
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.value = freq;
+    gain.gain.value = vol;
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+    osc.connect(gain).connect(audioCtx.destination);
+    osc.start();
+    osc.stop(audioCtx.currentTime + dur);
+  }
+
+  function popText(holeEl, text, bad=false) {
+    const pop = document.createElement('div');
+    pop.className = 'pop' + (bad ? ' bad' : '');
+    pop.textContent = text;
+    pop.style.left = '50%';
+    pop.style.top = '20%';
+    holeEl.appendChild(pop);
+    setTimeout(() => pop.remove(), 700);
+  }
+
+  function spawnMole() {
+    if (!running) return;
+    const empties = holes.map((h, i) => ({ h, i })).filter(x => x.h.state === 'empty');
+    if (empties.length > 0) {
+      const pick = empties[Math.floor(Math.random() * empties.length)];
+      const cfg = DIFFICULTY[difficulty];
+      const isBomb = Math.random() < cfg.bombChance;
+      pick.h.state = isBomb ? 'bomb' : 'mole';
+      pick.h.mole.textContent = isBomb ? '💣' : '🐹';
+      pick.h.el.classList.add('up');
+      if (isBomb) pick.h.el.classList.add('bomb');
+      pick.h.timer = setTimeout(() => hideMole(pick.i, false), cfg.life);
+    }
+    const cfg = DIFFICULTY[difficulty];
+    const next = cfg.spawnMin + Math.random() * (cfg.spawnMax - cfg.spawnMin);
+    spawnTimer = setTimeout(spawnMole, next);
+  }
+
+  function hideMole(i, hit) {
+    const h = holes[i];
+    if (h.timer) { clearTimeout(h.timer); h.timer = null; }
+    h.el.classList.remove('up', 'bomb');
+    if (hit) h.el.classList.add('hit');
+    setTimeout(() => {
+      h.el.classList.remove('hit');
+      h.state = 'empty';
+    }, 150);
+  }
+
+  function onHit(i) {
+    if (!running) return;
+    const h = holes[i];
+    if (h.state === 'mole') {
+      combo += 1;
+      const bonus = Math.min(combo - 1, 10) * 2;
+      const gain = 10 + bonus;
+      score += gain;
+      popText(h.el, '+' + gain);
+      beep(800 + combo * 30, 0.08, 'square', 0.12);
+      hideMole(i, true);
+      updateHud();
+    } else if (h.state === 'bomb') {
+      score = Math.max(0, score - 20);
+      combo = 0;
+      popText(h.el, '-20', true);
+      beep(120, 0.25, 'sawtooth', 0.2);
+      hideMole(i, true);
+      updateHud();
+    }
+  }
+
+  function updateHud() {
+    scoreEl.textContent = score;
+    comboEl.textContent = combo;
+    timeEl.textContent = timeLeft;
+  }
+
+  function tick() {
+    if (!running) return;
+    timeLeft -= 1;
+    updateHud();
+    if (timeLeft <= 0) {
+      endGame();
+    } else {
+      countdownTimer = setTimeout(tick, 1000);
+      if (timeLeft <= 5) beep(900, 0.06, 'sine', 0.1);
+    }
+  }
+
+  function startGame() {
+    score = 0;
+    combo = 0;
+    timeLeft = GAME_TIME;
+    running = true;
+    updateHud();
+    initBoard();
+    startScreen.classList.add('hidden');
+    endScreen.classList.add('hidden');
+    countdownTimer = setTimeout(tick, 1000);
+    spawnTimer = setTimeout(spawnMole, 500);
+  }
+
+  function endGame() {
+    running = false;
+    if (spawnTimer) clearTimeout(spawnTimer);
+    if (countdownTimer) clearTimeout(countdownTimer);
+    holes.forEach((_, i) => hideMole(i, false));
+
+    const best = Number(localStorage.getItem(BEST_KEY) || 0);
+    const isNewBest = score > best;
+    if (isNewBest) localStorage.setItem(BEST_KEY, String(score));
+
+    finalScore.textContent = score;
+    bestMsg.textContent = isNewBest
+      ? '🎉 ハイスコア更新！'
+      : `ハイスコア: ${best}`;
+    bestEl.textContent = Math.max(score, best);
+    endScreen.classList.remove('hidden');
+    beep(660, 0.15, 'triangle', 0.15);
+    setTimeout(() => beep(880, 0.2, 'triangle', 0.15), 150);
+  }
+
+  diffBtns.forEach(btn => {
+    btn.addEventListener('click', () => {
+      diffBtns.forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      difficulty = btn.dataset.diff;
+    });
+  });
+
+  startBtn.addEventListener('click', startGame);
+  retryBtn.addEventListener('click', startGame);
+  backBtn.addEventListener('click', () => {
+    endScreen.classList.add('hidden');
+    startScreen.classList.remove('hidden');
+  });
+
+  bestEl.textContent = localStorage.getItem(BEST_KEY) || 0;
+  initBoard();
+})();
+</script>
+</body>
+</html>
